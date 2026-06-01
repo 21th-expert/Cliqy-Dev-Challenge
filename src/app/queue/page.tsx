@@ -81,15 +81,21 @@ const PRIORITY_DOT: Record<string, string> = {
 export default function QueuePage() {
   const [items, setItems] = useState<QueueItem[]>(SEED_ITEMS)
   const [filter, setFilter] = useState<MessageCategory | 'all'>('all')
+  const [editing, setEditing] = useState<Record<string, string>>({})
 
-  // TODO: Zaimplementuj logikę akcji
-  function handleAction(_id: string, _action: MessageStatus) {
-    // Wskazówka: użyj setItems z map() — nie mutuj tablicy bezpośrednio
+  function handleAction(id: string, action: MessageStatus) {
+    setItems((prev) => prev.map((i) => (i.id === id ? { ...i, status: action } : i)))
+    setEditing((prev) => { const next = { ...prev }; delete next[id]; return next })
   }
 
-  // TODO: Zaimplementuj edycję draft_reply
-  function handleEditReply(_id: string, _newReply: string) {
-    // Wskazówka: j.w.
+  function handleEditReply(id: string, newReply: string) {
+    setItems((prev) => prev.map((i) => (i.id === id ? { ...i, draft_reply: newReply } : i)))
+  }
+
+  function toggleEdit(id: string, currentReply: string) {
+    setEditing((prev) =>
+      id in prev ? (({ [id]: _, ...rest }) => rest)(prev) : { ...prev, [id]: currentReply }
+    )
   }
 
   const visible = filter === 'all' ? items : items.filter((i) => i.category === filter)
@@ -165,21 +171,40 @@ export default function QueuePage() {
               <p className="text-xs text-zinc-500 uppercase tracking-wider mb-1">
                 Draft AI · {Math.round(item.confidence * 100)}% pewności
               </p>
-              {/* TODO: Zamień na <textarea> z edycją */}
-              <p className="text-sm text-zinc-300">{item.draft_reply}</p>
+              {item.id in editing ? (
+                <textarea
+                  className="w-full text-sm text-zinc-300 bg-transparent resize-none outline-none border border-zinc-700 rounded p-1"
+                  rows={3}
+                  value={editing[item.id]}
+                  onChange={(e) => setEditing((prev) => ({ ...prev, [item.id]: e.target.value }))}
+                />
+              ) : (
+                <p className="text-sm text-zinc-300">{item.draft_reply}</p>
+              )}
             </div>
 
             {/* Akcje */}
             {item.status === 'pending' && (
               <div className="flex gap-2">
-                {/* TODO: Podłącz do handleAction */}
-                <button className="px-3 py-1.5 rounded-lg text-xs font-medium bg-emerald-900/40 text-emerald-400 border border-emerald-700/40 hover:bg-emerald-800/50 transition-colors">
+                <button
+                  onClick={() => {
+                    if (item.id in editing) handleEditReply(item.id, editing[item.id])
+                    handleAction(item.id, 'approved')
+                  }}
+                  className="px-3 py-1.5 rounded-lg text-xs font-medium bg-emerald-900/40 text-emerald-400 border border-emerald-700/40 hover:bg-emerald-800/50 transition-colors"
+                >
                   ✅ Zatwierdź
                 </button>
-                <button className="px-3 py-1.5 rounded-lg text-xs font-medium bg-zinc-800 text-zinc-300 border border-zinc-700 hover:bg-zinc-700 transition-colors">
-                  ✏️ Edytuj
+                <button
+                  onClick={() => toggleEdit(item.id, item.draft_reply)}
+                  className="px-3 py-1.5 rounded-lg text-xs font-medium bg-zinc-800 text-zinc-300 border border-zinc-700 hover:bg-zinc-700 transition-colors"
+                >
+                  {item.id in editing ? '💾 Zapisz' : '✏️ Edytuj'}
                 </button>
-                <button className="px-3 py-1.5 rounded-lg text-xs font-medium bg-red-900/40 text-red-400 border border-red-700/40 hover:bg-red-800/50 transition-colors">
+                <button
+                  onClick={() => handleAction(item.id, 'rejected')}
+                  className="px-3 py-1.5 rounded-lg text-xs font-medium bg-red-900/40 text-red-400 border border-red-700/40 hover:bg-red-800/50 transition-colors"
+                >
                   ❌ Odrzuć
                 </button>
               </div>
