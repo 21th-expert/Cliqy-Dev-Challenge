@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import type { QueueItem, MessageStatus, MessageCategory } from '@/types'
+import type { QueueItem, MessageStatus, MessageCategory, ClassifyResponse } from '@/types'
 
 // ────────────────────────────────────────────────────────────
 // Dane przykładowe — pozwalają zobaczyć jak wygląda gotowy UI
@@ -82,6 +82,45 @@ export default function QueuePage() {
   const [items, setItems] = useState<QueueItem[]>(SEED_ITEMS)
   const [filter, setFilter] = useState<MessageCategory | 'all'>('all')
   const [editing, setEditing] = useState<Record<string, string>>({})
+  const [formOpen, setFormOpen] = useState(false)
+  const [formMessage, setFormMessage] = useState('')
+  const [formCompany, setFormCompany] = useState('')
+  const [submitting, setSubmitting] = useState(false)
+  const [formError, setFormError] = useState('')
+
+  async function handleSubmitNew(e: React.FormEvent) {
+    e.preventDefault()
+    setFormError('')
+    setSubmitting(true)
+    try {
+      const res = await fetch('/api/classify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: formMessage, company: formCompany }),
+      })
+      if (!res.ok) {
+        const err = await res.json() as { error: string }
+        throw new Error(err.error)
+      }
+      const data = await res.json() as ClassifyResponse
+      const newItem: QueueItem = {
+        ...data,
+        id: crypto.randomUUID(),
+        message: formMessage,
+        company: formCompany,
+        status: 'pending',
+        created_at: new Date().toISOString(),
+      }
+      setItems((prev) => [newItem, ...prev])
+      setFormMessage('')
+      setFormCompany('')
+      setFormOpen(false)
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : 'Błąd klasyfikacji')
+    } finally {
+      setSubmitting(false)
+    }
+  }
 
   function handleAction(id: string, action: MessageStatus) {
     setItems((prev) => prev.map((i) => (i.id === id ? { ...i, status: action } : i)))
@@ -100,17 +139,61 @@ export default function QueuePage() {
 
   const visible = filter === 'all' ? items : items.filter((i) => i.category === filter)
   const pending = items.filter((i) => i.status === 'pending').length
+  const approved = items.filter((i) => i.status === 'approved').length
+  const rejected = items.filter((i) => i.status === 'rejected').length
 
   return (
     <main className="min-h-screen p-8 max-w-4xl mx-auto">
       {/* ── Header ─────────────────────────── */}
-      <div className="mb-8">
+      <div className="mb-6">
         <p className="text-xs uppercase tracking-widest text-zinc-500 mb-1">Cliqy Studio</p>
-        <h1 className="text-2xl font-bold text-zinc-100">Panel weryfikacji</h1>
-        <p className="text-zinc-400 mt-1 text-sm">
-          {pending} oczekujących · {items.length} łącznie
-        </p>
+        <div className="flex items-center justify-between gap-4">
+          <h1 className="text-2xl font-bold text-zinc-100">Panel weryfikacji</h1>
+          <button
+            onClick={() => { setFormOpen((v) => !v); setFormError('') }}
+            className="px-3 py-1.5 rounded-lg text-xs font-medium bg-zinc-800 text-zinc-300 border border-zinc-700 hover:bg-zinc-700 transition-colors"
+          >
+            {formOpen ? '✕ Anuluj' : '＋ Nowa wiadomość'}
+          </button>
+        </div>
+        <div className="flex gap-4 mt-2 text-xs text-zinc-500">
+          <span>{pending} oczekujących</span>
+          <span className="text-emerald-500">{approved} zatwierdzonych</span>
+          <span className="text-red-500">{rejected} odrzuconych</span>
+        </div>
       </div>
+
+      {/* ── Formularz nowej wiadomości ──────── */}
+      {formOpen && (
+        <form
+          onSubmit={handleSubmitNew}
+          className="mb-6 p-4 rounded-xl border border-zinc-700 bg-zinc-900/60 flex flex-col gap-3"
+        >
+          <input
+            required
+            placeholder="Firma (np. Sklep meblowy Premium)"
+            value={formCompany}
+            onChange={(e) => setFormCompany(e.target.value)}
+            className="w-full text-sm bg-zinc-800 text-zinc-200 rounded-lg px-3 py-2 outline-none border border-zinc-700 focus:border-zinc-500 placeholder:text-zinc-600"
+          />
+          <textarea
+            required
+            placeholder="Wiadomość od klienta…"
+            rows={3}
+            value={formMessage}
+            onChange={(e) => setFormMessage(e.target.value)}
+            className="w-full text-sm bg-zinc-800 text-zinc-200 rounded-lg px-3 py-2 outline-none border border-zinc-700 focus:border-zinc-500 placeholder:text-zinc-600 resize-none"
+          />
+          {formError && <p className="text-xs text-red-400">{formError}</p>}
+          <button
+            type="submit"
+            disabled={submitting}
+            className="self-end px-4 py-1.5 rounded-lg text-xs font-medium bg-white text-black hover:bg-zinc-200 transition-colors disabled:opacity-50"
+          >
+            {submitting ? 'Klasyfikuję…' : '🤖 Klasyfikuj i dodaj'}
+          </button>
+        </form>
+      )}
 
       {/* ── Filtr kategorii ────────────────── */}
       <div className="flex gap-2 mb-6 flex-wrap">
