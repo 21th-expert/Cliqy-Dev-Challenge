@@ -34,17 +34,33 @@ const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY })
 export async function POST(req: Request): Promise<NextResponse<ClassifyResponse | { error: string }>> {
   const body: ClassifyRequest = await req.json()
 
-  // TODO: Walidacja wejścia
-  // if (!body.message || !body.company) { ... }
+  if (!body.message?.trim() || !body.company?.trim()) {
+    return NextResponse.json({ error: 'message and company are required' }, { status: 400 })
+  }
 
-  // TODO: Wywołaj OpenAI API używając MODEL i MAX_TOKENS
-  // const completion = await openai.chat.completions.create({
-  //   model: MODEL,
-  //   max_tokens: MAX_TOKENS,
-  //   ...
-  // })
+  const completion = await openai.chat.completions.create({
+    model: MODEL,
+    max_tokens: MAX_TOKENS,
+    response_format: { type: 'json_object' },
+    messages: [
+      {
+        role: 'system',
+        content: `Jesteś asystentem klasyfikującym wiadomości od klientów firmy "${body.company}".
+Zwróć JSON z polami:
+- category: "zamówienie" | "pytanie" | "reklamacja" | "spam"
+- priority: "high" | "medium" | "low"
+- draft_reply: gotowy szkic odpowiedzi po polsku, dopasowany tonem do firmy i kategorii
+- confidence: liczba 0-1 oznaczająca pewność klasyfikacji
 
-  // TODO: Sparsuj odpowiedź i zwróć ClassifyResponse
+Zasady priorytetu: reklamacja → high, zamówienie → medium/high, pytanie → medium, spam → low.`,
+      },
+      {
+        role: 'user',
+        content: body.message,
+      },
+    ],
+  })
 
-  return NextResponse.json({ error: 'Not implemented' }, { status: 501 })
+  const result = JSON.parse(completion.choices[0].message.content!) as ClassifyResponse
+  return NextResponse.json(result)
 }
